@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Functional Rimless Wheel Simulation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6; color: #333; max-width: 1200px;
+            margin: 20px auto; padding: 0 20px; background-color: #fdfdfd;
+        }
+        h1, h2, h3 {
+            color: #2c3e50; border-bottom: 2px solid #ecf0f1; padding-bottom: 10px;
+        }
+        .container { display: flex; flex-wrap: wrap; gap: 20px; }
+        .simulation-container {
+            flex: 3; min-width: 650px; display: flex; flex-direction: column; align-items: center;
+        }
+        .controls-container {
+            flex: 1; min-width: 300px; background-color: #ecf0f1; padding: 20px; border-radius: 8px;
+        }
+        canvas {
+            background-color: #f4f4f9; border: 1px solid #ccc; border-radius: 8px; width: 100%;
+        }
+        .equations {
+            font-family: "Courier New", Courier, monospace; background: #e9e9e9; padding: 15px;
+            border-radius: 5px; margin-top: 15px; width: 100%; box-sizing: border-box; overflow-x: auto;
+        }
+        .equations .variable {
+            color: #c0392b; font-weight: bold; padding: 0 5px; border-radius: 3px;
+            background: #fff; display: inline-block; min-width: 60px; text-align: center;
+        }
+        .control-group { margin-bottom: 15px; }
+        .control-group label { display: block; margin-bottom: 5px; }
+        .control-group input[type="range"] { width: 100%; }
+        .explanation-container { margin-top: 30px; }
+        .button-group { display: flex; gap: 10px; }
+        #startButton, #pauseButton, #resetButton {
+            color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer;
+            width: 100%; font-size: 16px; margin-top: 10px; flex-grow: 1;
+        }
+        #startButton { background-color: #2ecc71; }
+        #startButton:hover { background-color: #27ae60; }
+        #pauseButton { background-color: #f39c12; }
+        #pauseButton:hover { background-color: #e67e22; }
+        #resetButton { background-color: #e74c3c; }
+        #resetButton:hover { background-color: #c0392b; }
+    </style>
+</head>
+<body>
+
+    <h1>Rimless Wheel Simulation</h1>
+
+    <div class="container">
+        <div class="simulation-container">
+            <canvas id="wheelCanvas" width="800" height="450"></canvas>
+            <div class="equations">
+                <div><strong>Stance Angle (&theta;):</strong> <span id="theta_val" class="variable">0.00</span> rad</div>
+                <div><strong>Angular Velocity (&theta;̇):</strong> <span id="theta_dot_val" class="variable">0.00</span> rad/s</div>
+                <div><strong>Status:</strong> <span id="status_val" class="variable">Idle</span></div>
+            </div>
+        </div>
+        <div class="controls-container">
+            <h2>Parameters</h2>
+            <div class="control-group">
+                <label for="gamma">Slope Angle (&gamma;): <span id="gamma_label">5.0</span>°</label>
+                <input type="range" id="gamma" min="0.5" max="20" value="5" step="0.5">
+            </div>
+            <div class="control-group">
+                <label for="spokes">Number of Spokes: <span id="spokes_label">8</span></label>
+                <input type="range" id="spokes" min="4" max="20" value="8" step="2">
+            </div>
+            <div class="control-group">
+                <label for="theta_dot_init">Initial Push (Ang. Velocity): <span id="theta_dot_init_label">0.8</span></label>
+                <input type="range" id="theta_dot_init" min="0" max="3" value="0.8" step="0.1">
+            </div>
+             <hr>
+            <h3>System Constants</h3>
+            <p>Gravity (g) = 9.81 m/s² | Leg Length (l) = 1.0 m</p>
+            <div class="button-group">
+                <button id="startButton">Start</button>
+                <button id="pauseButton">Pause</button>
+                <button id="resetButton">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="explanation-container">
+        <h2>Understanding the Rimless Wheel</h2>
+        <p>
+            The **rimless wheel** is one of the simplest possible models of a legged robot and a classic example of **passive dynamic walking**. It consists of a central hub with a number of rigid spokes. With no motors or controllers, it can walk stably down a gentle slope, powered only by gravity. Its motion is a cycle of two distinct phases: stance and collision.
+        </p>
+
+        <h3>1. Stance Dynamics: The Pendulum Phase</h3>
+        <p>
+            Between foot collisions, the rimless wheel's motion is identical to that of an **inverted pendulum**. The "stance" leg acts as a pivot point, and the hub (containing all the mass) swings in an arc over it.
+        </p>
+        <ul>
+            <li>The system's state is described by the angle of the stance leg `&theta;` (measured from the vertical) and its angular velocity `&theta;̇`.</li>
+            <li>The driving force is gravity. As the wheel's center of mass swings down and forward, potential energy is converted into kinetic energy, causing it to speed up. As it swings up over the pivot, kinetic energy is converted back into potential energy, and it slows down.</li>
+            <li>The equation governing this phase is `θ̈ = (g/l) * sin(θ)`.</li>
+        </ul>
+
+        <h3>2. Foot Collision: The Impact Phase</h3>
+        <p>
+            The stance phase ends when the next spoke (the "swing" leg) strikes the ground. This event is modeled as a perfectly **inelastic collision**.
+        </p>
+        <ul>
+            <li><strong>Instantaneous Event:</strong> The collision is assumed to happen instantly. The support switches from the old stance leg to the new one.</li>
+            <li><strong>Energy Loss:</strong> Real-world collisions are never perfectly efficient; they always dissipate some energy. In this model, the impact causes an instantaneous loss of kinetic energy. This is crucial for stability. The walker sheds excess speed at each step, preventing it from running away.</li>
+            <li><strong>Angular Momentum Conservation:</strong> The physics of the impact are calculated by assuming that angular momentum around the point of impact is conserved. This leads to the update rule for the angular velocity: `θ̇_after = θ̇_before * cos(2α)`, where `2α` is the angle between spokes. The `cos(2α)` term is always less than 1, representing the energy loss.</li>
+        </ul>
+
+        <h3>Stable Walking</h3>
+        <p>
+            A stable walking gait emerges when the energy gained from gravity during the stance phase exactly balances the energy lost during the foot collision. The wheel settles into a **limit cycle**, where each step is identical to the last. Use the sliders to explore this behavior:
+        </p>
+        <ul>
+            <li>A very shallow **slope angle (`&gamma;`)** might not provide enough energy to overcome the collision loss, causing the wheel to stop.</li>
+            <li>Too steep a slope or too large an initial push can cause the wheel to fall over forward.</li>
+            <li>The **number of spokes** changes the collision angle `2α`. More spokes mean smaller collision angles, less energy loss per step, and a smoother "roll."</li>
+        </ul>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const canvas = document.getElementById('wheelCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            let state, params, sim, ui;
+
+            function initialize() {
+                ui = {
+                    gammaSlider: document.getElementById('gamma'),
+                    spokesSlider: document.getElementById('spokes'),
+                    initVelSlider: document.getElementById('theta_dot_init'),
+                    startButton: document.getElementById('startButton'),
+                    pauseButton: document.getElementById('pauseButton'),
+                    resetButton: document.getElementById('resetButton'),
+                    gammaLabel: document.getElementById('gamma_label'),
+                    spokesLabel: document.getElementById('spokes_label'),
+                    initVelLabel: document.getElementById('theta_dot_init_label'),
+                    thetaVal: document.getElementById('theta_val'),
+                    thetaDotVal: document.getElementById('theta_dot_val'),
+                    statusVal: document.getElementById('status_val')
+                };
+
+                resetSimulationState();
+                draw();
+                setupControls();
+            }
+
+            function resetSimulationState() {
+                if (sim && sim.animationFrameId) cancelAnimationFrame(sim.animationFrameId);
+
+                sim = { isRunning: false, isPaused: false, lastTime: 0 };
+                
+                params = {
+                    g: 9.81, l: 1.0, scale: 60, hubRadius: 8,
+                    N: parseInt(ui.spokesSlider.value),
+                    gamma: parseFloat(ui.gammaSlider.value) * Math.PI / 180,
+                    alpha: Math.PI / parseInt(ui.spokesSlider.value),
+                };
+
+                state = {
+                    pivotX: 150, 
+                    theta: params.gamma + params.alpha, 
+                    theta_dot: parseFloat(ui.initVelSlider.value)
+                };
+                
+                updateStatus("Idle", "#333");
+                ui.pauseButton.textContent = "Pause";
+                draw();
+            }
+
+            function setupControls() {
+                ui.startButton.addEventListener('click', startSimulation);
+                ui.pauseButton.addEventListener('click', togglePause);
+                ui.resetButton.addEventListener('click', resetSimulationState);
+                [ui.gammaSlider, ui.spokesSlider, ui.initVelSlider].forEach(s => {
+                    s.addEventListener('input', () => {
+                        updateLabels();
+                        resetSimulationState();
+                    });
+                });
+            }
+            
+            function togglePause() {
+                if (!sim.isRunning) return;
+                sim.isPaused = !sim.isPaused;
+                ui.pauseButton.textContent = sim.isPaused ? "Resume" : "Pause";
+                if (!sim.isPaused) {
+                    sim.lastTime = performance.now();
+                    requestAnimationFrame(animate);
+                }
+            }
+            
+            function startSimulation() {
+                if (sim.isRunning && !sim.isPaused) return;
+                sim.isRunning = true;
+                sim.isPaused = false;
+                state.theta_dot = parseFloat(ui.initVelSlider.value);
+                ui.pauseButton.textContent = "Pause";
+                updateStatus("Rolling...", "#27ae60");
+                sim.lastTime = performance.now();
+                animate();
+            }
+
+            function update(dt) {
+                const angular_acceleration = (params.g / params.l) * Math.sin(state.theta - params.gamma);
+                state.theta_dot -= angular_acceleration * dt;
+                state.theta -= state.theta_dot * dt;
+                
+                if (state.theta <= params.gamma - params.alpha) {
+                    handleCollision();
+                }
+
+                if (state.theta > Math.PI / 2) {
+                   stopSimulation("Fell over");
+                }
+            }
+
+            function handleCollision() {
+                state.pivotX += 2 * params.l * Math.sin(params.alpha) * params.scale;
+                state.theta_dot *= Math.cos(1.5 * params.alpha);
+                state.theta += 2 * params.alpha;
+                updateStatus("Impact!", "#e67e22");
+                setTimeout(() => { if(sim.isRunning) updateStatus("Rolling...", "#27ae60"); }, 200);
+            }
+
+            function stopSimulation(reason) {
+                sim.isRunning = false;
+                updateStatus(reason, "#c0392b");
+            }
+
+            function draw() {
+                const { scale, hubRadius, l } = params;
+                const canvas_w = canvas.width, canvas_h = canvas.height;
+                ctx.clearRect(0, 0, canvas_w, canvas_h);
+                
+                const groundY = canvas_h - 50; 
+                const current_gamma = parseFloat(ui.gammaSlider.value) * Math.PI / 180;
+                
+                const slope_length = canvas_w - 100;
+                const slope_start_x = 30;
+                const slope_start_y = groundY - slope_length * Math.tan(current_gamma);
+
+                // Draw Ground
+                ctx.beginPath();
+                ctx.strokeStyle = '#333';
+                ctx.lineWidth = 2;
+                ctx.moveTo(0, groundY);
+                ctx.lineTo(canvas_w, groundY);
+                ctx.stroke();
+
+                // Draw Slope
+                ctx.beginPath();
+                ctx.lineWidth = 2;
+                ctx.moveTo(slope_start_x, slope_start_y);
+                ctx.lineTo(slope_start_x + slope_length, groundY);
+                ctx.stroke();
+
+                // Draw Angle Arc
+                ctx.beginPath();
+                ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+                ctx.moveTo(slope_start_x + slope_length, groundY);
+                ctx.lineTo(slope_start_x + slope_length - 40, groundY);
+                ctx.arc(slope_start_x + slope_length, groundY, 40, Math.PI, Math.PI + current_gamma, false);
+                ctx.stroke();
+                ctx.font = "14px Arial"; ctx.fillText(`γ`, slope_start_x + slope_length - 50, groundY - 5);
+
+                const current_N = parseInt(ui.spokesSlider.value);
+                const current_alpha = Math.PI / current_N;
+                
+                const pivot_on_slope_x = slope_start_x + state.pivotX / Math.cos(current_gamma);
+                const pivot_on_slope_y = slope_start_y + state.pivotX * Math.tan(current_gamma);
+
+                const hub_x = pivot_on_slope_x - l * scale * Math.sin(state.theta);
+                const hub_y = pivot_on_slope_y - l * scale * Math.cos(state.theta);
+
+                ctx.save();
+                ctx.translate(hub_x, hub_y);
+                ctx.rotate(-state.theta);
+
+                ctx.beginPath();
+                ctx.lineWidth = 4; ctx.strokeStyle = '#34495e';
+                for (let i = 0; i < current_N; i++) {
+                    ctx.moveTo(0, 0); ctx.lineTo(0, l * scale);
+                    ctx.rotate(2 * current_alpha);
+                }
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.arc(0, 0, hubRadius, 0, 2 * Math.PI);
+                ctx.fillStyle = '#c0392b'; ctx.fill();
+                ctx.restore();
+                
+                ui.thetaVal.textContent = state.theta.toFixed(2);
+                ui.thetaDotVal.textContent = state.theta_dot.toFixed(2);
+            }
+            
+            function animate(timestamp) {
+                if (sim.isPaused || !sim.isRunning) return;
+                const dt = (timestamp - sim.lastTime) / 1000 || 0;
+                sim.lastTime = timestamp;
+                
+                const fixed_dt = 0.005;
+                const num_steps = Math.ceil(dt / fixed_dt);
+                for(let i = 0; i < num_steps; i++) if(sim.isRunning) update(fixed_dt);
+                
+                draw();
+                sim.animationFrameId = requestAnimationFrame(animate);
+            }
+            
+            function updateStatus(text, color) { ui.statusVal.textContent = text; ui.statusVal.style.color = color; }
+            function updateLabels() {
+                ui.gammaLabel.textContent = `${parseFloat(ui.gammaSlider.value).toFixed(1)}°`;
+                ui.spokesLabel.textContent = ui.spokesSlider.value;
+                ui.initVelLabel.textContent = ui.initVelSlider.value;
+            }
+
+            initialize();
+        });
+    </script>
+</body>
+</html>
